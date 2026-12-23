@@ -1,0 +1,8 @@
+{
+  "appId": "com.usmanghani.voiceai",
+  "appName": "Voice AI",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
