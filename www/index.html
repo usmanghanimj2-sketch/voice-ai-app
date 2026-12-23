@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Voice AI</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #121212;
+      color: #fff;
+      font-family: system-ui, sans-serif;
+      text-align: center;
+      padding: 20px;
+    }
+    #status { margin-bottom: 24px; color: #bbb; font-size: 1.1rem; min-height: 1.5em; }
+    #micBtn {
+      width: 150px;
+      height: 150px;
+      border-radius: 50%;
+      border: none;
+      background: #E97E1A;
+      color: #fff;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    #micBtn.listening { background: #d93025; }
+    #reply { margin-top: 28px; max-width: 340px; line-height: 1.5; font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <div id="status">Tap to speak</div>
+  <button id="micBtn">Speak</button>
+  <div id="reply"></div>
+
+  <script>
+    // Replace with your live backend URL (Render/Railway) once deployed
+    const BACKEND_URL = "https://your-backend.example.com/api/chat";
+    const LANG = "en-IN"; // Change to "te-IN" (Telugu) or "hi-IN" (Hindi) if needed
+
+    const micBtn = document.getElementById("micBtn");
+    const statusEl = document.getElementById("status");
+    const replyEl = document.getElementById("reply");
+
+    function speak(text) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = LANG;
+      utter.onstart = () => statusEl.textContent = "Speaking...";
+      utter.onend = () => statusEl.textContent = "Tap to speak";
+      window.speechSynthesis.speak(utter);
+    }
+
+    async function askBackend(transcript) {
+      statusEl.textContent = `You: "${transcript}"`;
+      try {
+        const res = await fetch(BACKEND_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: transcript })
+        });
+        const data = await res.json();
+        replyEl.textContent = data.reply;
+        speak(data.reply);
+      } catch (err) {
+        statusEl.textContent = "Could not reach server";
+      }
+    }
+
+    micBtn.addEventListener("click", async () => {
+      const nativeSpeech = window.Capacitor?.Plugins?.SpeechRecognition;
+
+      if (nativeSpeech) {
+        try {
+          await nativeSpeech.requestPermissions();
+          micBtn.classList.add("listening");
+          micBtn.textContent = "Listening...";
+          statusEl.textContent = "Go ahead, I'm listening";
+
+          const result = await nativeSpeech.start({
+            language: LANG,
+            maxResults: 1,
+            prompt: "Speak now",
+            partialResults: false,
+            popup: false
+          });
+
+          micBtn.classList.remove("listening");
+          micBtn.textContent = "Speak";
+
+          if (result.matches && result.matches.length > 0) {
+            await askBackend(result.matches[0]);
+          } else {
+            statusEl.textContent = "Didn't catch that — try again";
+          }
+        } catch (err) {
+          micBtn.classList.remove("listening");
+          micBtn.textContent = "Speak";
+          statusEl.textContent = "Mic error — check permission";
+        }
+        return;
+      }
+
+      // Browser fallback
+      const WebSpeech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!WebSpeech) {
+        statusEl.textContent = "Speech recognition not available";
+        return;
+      }
+
+      const rec = new WebSpeech();
+      rec.lang = LANG;
+      rec.onstart = () => {
+        micBtn.classList.add("listening");
+        micBtn.textContent = "Listening...";
+      };
+      rec.onresult = (e) => {
+        micBtn.classList.remove("listening");
+        micBtn.textContent = "Speak";
+        askBackend(e.results[0][0].transcript);
+      };
+      rec.onerror = () => {
+        micBtn.classList.remove("listening");
+        micBtn.textContent = "Speak";
+        statusEl.textContent = "Mic error — try again";
+      };
+      rec.start();
+    });
+  </script>
+</body>
+</html>
