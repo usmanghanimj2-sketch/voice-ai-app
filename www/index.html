@@ -39,7 +39,6 @@
   <div id="reply"></div>
 
   <script>
-    // Replace with your live backend URL (Render/Railway) once deployed
     const BACKEND_URL = "https://voice-ai-backend-219a.onrender.com";
     const LANG = "en-IN"; // Change to "te-IN" (Telugu) or "hi-IN" (Hindi) if needed
 
@@ -59,16 +58,23 @@
     async function askBackend(transcript) {
       statusEl.textContent = `You: "${transcript}"`;
       try {
-        const res = await fetch(BACKEND_URL, {
+        const res = await fetch(`${BACKEND_URL}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: transcript })
         });
-        const data = await res.json();
-        replyEl.textContent = data.reply;
-        speak(data.reply);
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        const replyText = data.reply || "No reply returned";
+        replyEl.textContent = replyText;
+        speak(replyText);
       } catch (err) {
-        statusEl.textContent = "Could not reach server";
+        statusEl.textContent = `Could not reach server (${err.message})`;
+        console.error("Backend error:", err);
       }
     }
 
@@ -101,7 +107,7 @@
         } catch (err) {
           micBtn.classList.remove("listening");
           micBtn.textContent = "Speak";
-          statusEl.textContent = "Mic error — check permission";
+          statusEl.textContent = `Mic error: ${err.message || "check permission"}`;
         }
         return;
       }
@@ -124,10 +130,10 @@
         micBtn.textContent = "Speak";
         askBackend(e.results[0][0].transcript);
       };
-      rec.onerror = () => {
+      rec.onerror = (e) => {
         micBtn.classList.remove("listening");
         micBtn.textContent = "Speak";
-        statusEl.textContent = "Mic error — try again";
+        statusEl.textContent = `Mic error: ${e.error || "try again"}`;
       };
       rec.start();
     });
